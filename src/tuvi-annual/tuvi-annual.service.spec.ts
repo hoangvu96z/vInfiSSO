@@ -56,8 +56,10 @@ describe('TuviAnnualService & TuviAnnualController', () => {
     controller = new TuviAnnualController(service);
   });
 
-  it('upsertForecast creates a new record when none exists', async () => {
+  it('upsertForecast creates a new record and auto-seeds user.tuviDefaultProfile when empty', async () => {
     forecastRepo.findOne.mockResolvedValue(null);
+    const user = { id: 'u-1', tuviDefaultProfile: null };
+    userRepo.findOne.mockResolvedValue(user);
 
     const saved = await service.upsertForecast('u-1', {
       chartKey: 'tv1:1996-08-15:h06:g1:v11',
@@ -71,6 +73,26 @@ describe('TuviAnnualService & TuviAnnualController', () => {
     expect(saved.chartKey).toBe('tv1:1996-08-15:h06:g1:v11');
     expect(saved.targetYear).toBe(2026);
     expect(saved.aiResult).toBeNull();
+    expect(user.tuviDefaultProfile).toEqual({ name: 'Tester' });
+    expect(userRepo.save).toHaveBeenCalledWith(user);
+  });
+
+  it('upsertForecast does not overwrite an existing user.tuviDefaultProfile', async () => {
+    forecastRepo.findOne.mockResolvedValue(null);
+    const existingDefault = { name: 'Default Self', lunarYear: 1996 };
+    const user = { id: 'u-1', tuviDefaultProfile: existingDefault };
+    userRepo.findOne.mockResolvedValue(user);
+
+    await service.upsertForecast('u-1', {
+      chartKey: 'tv1:1998-01-01:h00:g0:v11',
+      targetYear: 2026,
+      formulaVersion: 'annual-v1',
+      birthProfile: { name: 'Other Person' },
+      deterministicResult: { months: [] },
+    });
+
+    expect(user.tuviDefaultProfile).toEqual(existingDefault);
+    expect(userRepo.save).not.toHaveBeenCalled();
   });
 
   it('upsertForecast preserves existing aiResult when refreshing deterministicResult', async () => {
@@ -153,13 +175,33 @@ describe('TuviAnnualService & TuviAnnualController', () => {
     expect(forecastRepo.delete).toHaveBeenCalledWith('f-1');
   });
 
-  it('getDefaultProfile & saveDefaultProfile read and update User.tuviDefaultProfile', async () => {
-    userRepo.findOne.mockResolvedValue({
+  it('getDefaultProfile & saveDefaultProfile read, fallback to latest forecast, and update User.tuviDefaultProfile', async () => {
+    userRepo.findOne.mockResolvedValueOnce({
       id: 'u-1',
       tuviDefaultProfile: null,
     });
+    forecastRepo.findOne.mockResolvedValueOnce(null);
     expect(await service.getDefaultProfile('u-1')).toBeNull();
 
+    const fallbackUser = { id: 'u-1', tuviDefaultProfile: null };
+    userRepo.findOne.mockResolvedValueOnce(fallbackUser);
+    forecastRepo.findOne.mockResolvedValueOnce({
+      id: 'f-latest',
+      birthProfile: { name: 'Hoang Fallback', gender: 1, lunarYear: 1996 },
+    });
+    const fallbackResult = await service.getDefaultProfile('u-1');
+    expect(fallbackResult).toEqual({
+      name: 'Hoang Fallback',
+      gender: 1,
+      lunarYear: 1996,
+    });
+    expect(fallbackUser.tuviDefaultProfile).toEqual(fallbackResult);
+    expect(userRepo.save).toHaveBeenCalledWith(fallbackUser);
+
+    userRepo.findOne.mockResolvedValueOnce({
+      id: 'u-1',
+      tuviDefaultProfile: null,
+    });
     const saved = await service.saveDefaultProfile('u-1', {
       name: 'Hoang',
       gender: 1,

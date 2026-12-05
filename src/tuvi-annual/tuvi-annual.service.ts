@@ -92,37 +92,56 @@ export class TuviAnnualService {
     const existing = await this.forecastRepo.findOne({
       where: { userId, chartKey: cleanKey, targetYear },
     });
+    let savedForecast: TuviAnnualForecast;
     if (existing) {
       applyFields(existing);
-      return this.forecastRepo.save(existing);
-    }
+      savedForecast = await this.forecastRepo.save(existing);
+    } else {
+      const created = this.forecastRepo.create({
+        userId,
+        chartKey: cleanKey,
+        targetYear,
+        formulaVersion,
+        birthProfile: dto.birthProfile,
+        deterministicResult: dto.deterministicResult,
+        aiResult: null,
+        aiModel: null,
+        aiGeneratedAt: null,
+      });
 
-    const created = this.forecastRepo.create({
-      userId,
-      chartKey: cleanKey,
-      targetYear,
-      formulaVersion,
-      birthProfile: dto.birthProfile,
-      deterministicResult: dto.deterministicResult,
-      aiResult: null,
-      aiModel: null,
-      aiGeneratedAt: null,
-    });
-
-    try {
-      return await this.forecastRepo.save(created);
-    } catch (err: unknown) {
-      if (extractPgErrorCode(err) === '23505') {
-        const retryExisting = await this.forecastRepo.findOne({
-          where: { userId, chartKey: cleanKey, targetYear },
-        });
-        if (retryExisting) {
-          applyFields(retryExisting);
-          return this.forecastRepo.save(retryExisting);
+      try {
+        savedForecast = await this.forecastRepo.save(created);
+      } catch (err: unknown) {
+        if (extractPgErrorCode(err) === '23505') {
+          const retryExisting = await this.forecastRepo.findOne({
+            where: { userId, chartKey: cleanKey, targetYear },
+          });
+          if (retryExisting) {
+            applyFields(retryExisting);
+            savedForecast = await this.forecastRepo.save(retryExisting);
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
         }
       }
-      throw err;
     }
+
+    if (
+      dto.birthProfile &&
+      typeof dto.birthProfile === 'object' &&
+      !Array.isArray(dto.birthProfile) &&
+      Object.keys(dto.birthProfile).length > 0
+    ) {
+      const user = await this.userRepo.findOne({ where: { id: userId } });
+      if (user && !user.tuviDefaultProfile) {
+        user.tuviDefaultProfile = dto.birthProfile;
+        await this.userRepo.save(user);
+      }
+    }
+
+    return savedForecast;
   }
 
   async saveAiResult(
@@ -178,7 +197,26 @@ export class TuviAnnualService {
   ): Promise<Record<string, unknown> | null> {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('Không tìm thấy người dùng');
-    return user.tuviDefaultProfile ?? null;
+    if (user.tuviDefaultProfile) {
+      return user.tuviDefaultProfile;
+    }
+
+    const latestForecast = await this.forecastRepo.findOne({
+      where: { userId },
+      order: { updatedAt: 'DESC' },
+    });
+    if (
+      latestForecast?.birthProfile &&
+      typeof latestForecast.birthProfile === 'object' &&
+      !Array.isArray(latestForecast.birthProfile) &&
+      Object.keys(latestForecast.birthProfile).length > 0
+    ) {
+      user.tuviDefaultProfile = latestForecast.birthProfile;
+      await this.userRepo.save(user);
+      return latestForecast.birthProfile;
+    }
+
+    return null;
   }
 
   async saveDefaultProfile(
