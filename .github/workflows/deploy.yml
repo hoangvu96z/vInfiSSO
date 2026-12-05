@@ -42,11 +42,13 @@ jobs:
         run: >-
           test -f dist/src/main.js &&
           test -f dist/scripts/encrypt-readings.js &&
+          test -f dist/scripts/deploy-tuvi-annual-migration.js &&
           test -f dist/scripts/deploy-streak-migration.js &&
           test -f dist/scripts/deploy-journal-migration.js &&
           test -f dist/src/database/migrations/1792800000000-SePayWebhookEvents.js &&
           test -f dist/src/database/migrations/1792886400000-UserStreaks.js &&
-          test -f dist/src/database/migrations/1792800000000-SpiritualJournal.js
+          test -f dist/src/database/migrations/1792800000000-SpiritualJournal.js &&
+          test -f dist/src/database/migrations/1792972800000-TuviAnnualForecasts.js
 
       # Check the runtime used by the existing app before copying any artifacts.
       - name: Preflight VPS Node.js runtime
@@ -206,6 +208,10 @@ jobs:
               echo "Deploy failed: compiled entry point is missing: $APP_SCRIPT"
               exit 1
             fi
+            if [ ! -f dist/scripts/deploy-tuvi-annual-migration.js ]; then
+              echo "Deploy failed: guarded TuVi Annual migration runner is missing."
+              exit 1
+            fi
             if [ ! -f dist/scripts/deploy-journal-migration.js ]; then
               echo "Deploy failed: guarded Journal migration runner is missing."
               exit 1
@@ -223,6 +229,8 @@ jobs:
               echo "Deploy failed: Node.js is not available to run the guarded migration."
               exit 1
             fi
+            echo "Running backup-gated TuVi Annual migration before PM2 restart..."
+            "$NODE_BIN" dist/scripts/deploy-tuvi-annual-migration.js
             echo "Running backup-gated SePay/streak migrations before PM2 restart..."
             "$NODE_BIN" dist/scripts/deploy-streak-migration.js
             echo "Verifying guarded Journal migration before PM2 restart..."

@@ -38,6 +38,8 @@ import { JournalModule } from './journal/journal.module';
 import { StreakState } from './streak/streak-state.entity';
 import { StreakModule } from './streak/streak.module';
 import { SystemStatusModule } from './system-status/system-status.module';
+import { TuviAnnualForecast } from './tuvi-annual/tuvi-annual-forecast.entity';
+import { TuviAnnualModule } from './tuvi-annual/tuvi-annual.module';
 
 @Module({
   imports: [
@@ -79,6 +81,7 @@ import { SystemStatusModule } from './system-status/system-status.module';
           PaymentWebhookEvent,
           JournalEntry,
           StreakState,
+          TuviAnnualForecast,
         ],
         // Production schema changes must be applied through explicit migrations.
         synchronize: false,
@@ -102,6 +105,7 @@ import { SystemStatusModule } from './system-status/system-status.module';
     JournalModule,
     StreakModule,
     SystemStatusModule,
+    TuviAnnualModule,
   ],
   controllers: [AppController],
   providers: [AppService],

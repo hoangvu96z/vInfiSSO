@@ -44,6 +44,9 @@ export class User {
   @Column({ type: 'varchar', length: 50, default: 'free' })
   planName: string; // 'free' | 'lite' | 'premium'
 
+  @Column({ name: 'tuvi_default_profile', type: 'jsonb', nullable: true })
+  tuviDefaultProfile: Record<string, unknown> | null;
+
   @Column({ type: 'varchar', length: 500, nullable: true })
   emailVerificationToken: string | null;
 
