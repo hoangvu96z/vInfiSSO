@@ -108,7 +108,12 @@ export default function App() {
     );
   }
 
-  const isAdminRoute = pathname.includes('/admin') || window.location.hash.includes('analytics') || window.location.hash.includes('users') || window.location.hash.includes('plans');
+  const isAdminRoute =
+    pathname.includes('/admin') ||
+    window.location.hash.includes('analytics') ||
+    window.location.hash.includes('users') ||
+    window.location.hash.includes('plans') ||
+    window.location.hash.includes('blog');
   const isProfileRoute = pathname.includes('/profile');
   const isPaymentRoute = pathname.includes('/payment');
 

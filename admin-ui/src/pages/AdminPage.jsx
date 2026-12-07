@@ -6,7 +6,7 @@ import {
   BarChartOutlined, UserOutlined, AuditOutlined, RobotOutlined,
   CrownOutlined, TagOutlined, LogoutOutlined, SunOutlined, MoonOutlined,
   MenuFoldOutlined, MenuUnfoldOutlined, MessageOutlined, GlobalOutlined,
-  BankOutlined, DesktopOutlined,
+  BankOutlined, DesktopOutlined, FileTextOutlined,
 } from '@ant-design/icons';
 
 // Child View Components
@@ -20,6 +20,7 @@ import CouponsView from '../components/admin/CouponsView';
 import ContactMessagesView from '../components/admin/ContactMessagesView';
 import PaymentsView from '../components/admin/PaymentsView';
 import SystemStatusView from '../components/admin/SystemStatusView';
+import BlogPostsView from '../components/admin/BlogPostsView';
 
 // Utilities
 import { DEFAULT_TIMEZONE, TIMEZONE_OPTIONS, getTimezoneLabel } from '../utils/dateUtils';
@@ -100,6 +101,7 @@ export default function AdminPage({ user, onLogout }) {
     coupons: '🎟️ Quản Lý Mã Khuyến Mãi',
     payments: '⚙️ Cài Đặt Thanh Toán',
     'system-status': '🖥️ Trạng Thái Hệ Thống',
+    blog: '✍️ Quản Lý Blog Huyền Học',
   };
 
   return (
@@ -187,6 +189,7 @@ export default function AdminPage({ user, onLogout }) {
               { key: 'plans', icon: <CrownOutlined />, label: 'Gói Dịch Vụ' },
               { key: 'coupons', icon: <TagOutlined />, label: 'Mã Khuyến Mãi' },
               { key: 'payments', icon: <BankOutlined />, label: 'Thanh Toán & Ngân Hàng' },
+              { key: 'blog', icon: <FileTextOutlined />, label: 'Blog Huyền Học' },
               { key: 'system-status', icon: <DesktopOutlined />, label: 'Trạng Thái Hệ Thống' },
             ]}
           />
@@ -276,6 +279,7 @@ export default function AdminPage({ user, onLogout }) {
             {currentRoute === 'plans' && <PlansView isDarkMode={isDarkMode} />}
             {currentRoute === 'coupons' && <CouponsView isDarkMode={isDarkMode} />}
             {currentRoute === 'payments' && <PaymentsView />}
+            {currentRoute === 'blog' && <BlogPostsView isDarkMode={isDarkMode} timezone={timezone} />}
             {currentRoute === 'system-status' && <SystemStatusView />}
             {currentRoute === 'contact' && (
               <ContactMessagesView
