@@ -9,14 +9,17 @@ import {
   Query,
   BadRequestException,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ReadingsService } from './readings.service';
 import { SsoAuthGuard } from '../auth/auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { User } from '../users/user.entity';
 import { CreateReadingDto, UpdateReadingDto } from './dto/reading-write.dto';
+import { NoStoreCacheInterceptor } from '../security/no-store-cache.interceptor';
 
 @Controller('readings')
+@UseInterceptors(NoStoreCacheInterceptor)
 @UseGuards(SsoAuthGuard)
 export class ReadingsController {
   constructor(private readonly readingsService: ReadingsService) {}

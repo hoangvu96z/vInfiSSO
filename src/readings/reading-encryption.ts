@@ -3,7 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import {
   createCipheriv,
   createDecipheriv,
+  createECDH,
   createHash,
+  createHmac,
+  hkdfSync,
   randomBytes,
 } from 'node:crypto';
 
@@ -15,6 +18,19 @@ const GCM_TAG_BYTES = 16;
 const LEGACY_PREFIX = 'enc_v1::';
 const READING_PAYLOAD_FIELD = 'payload';
 const JOURNAL_PAYLOAD_FIELD = 'payload';
+const BLIND_INDEX_PREFIX = 'bk_v1';
+export const TRANSPORT_ENVELOPE_VERSION = 'ecdh-v1';
+const TRANSPORT_TTL_SECONDS = 300;
+const TRANSPORT_CLOCK_SKEW_MS = 5 * 60 * 1000;
+const MAX_SEEN_NONCES = 20_000;
+const TRANSPORT_SALT = Buffer.from('vinfi-transport-ecdh-v1-salt', 'utf8');
+
+export const TUVI_ANNUAL_FIELDS = [
+  'birth_profile',
+  'deterministic_result',
+  'ai_result',
+] as const;
+export type TuviAnnualField = (typeof TUVI_ANNUAL_FIELDS)[number];
 
 export type ReadingEnvelopeVersion = 'v2' | 'v3';
 
@@ -48,6 +64,39 @@ export function buildJournalPayloadAAD(
   );
 }
 
+export function buildTuviAnnualFieldAAD(
+  userId: string,
+  forecastId: string,
+  field: TuviAnnualField,
+): Buffer {
+  if (!userId || !forecastId || !TUVI_ANNUAL_FIELDS.includes(field)) {
+    throw new Error('A user ID, forecast ID, and valid field are required');
+  }
+  return Buffer.from(
+    JSON.stringify(['tuvi_annual', userId, forecastId, field]),
+    'utf8',
+  );
+}
+
+export function buildTuviDefaultProfileAAD(userId: string): Buffer {
+  if (!userId) {
+    throw new Error('A user ID is required');
+  }
+  return Buffer.from(
+    JSON.stringify([
+      'user_tuvi_default_profile',
+      userId,
+      'tuvi_default_profile',
+    ]),
+    'utf8',
+  );
+}
+
+export function isEncryptedEnvelope(data: unknown): data is { _enc: string } {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  return typeof (data as Record<string, unknown>)._enc === 'string';
+}
+
 export function getReadingEnvelopeVersion(
   data: unknown,
 ): ReadingEnvelopeVersion | null {
@@ -78,6 +127,37 @@ export interface JournalPayload {
 export interface ParsedReadingKeys {
   keys: Map<string, Buffer>;
   activeKeyId: string | null;
+}
+
+export interface TransportEnvelopeV1 {
+  v: 'ecdh-v1';
+  keyId: string;
+  epk: {
+    kty: 'EC';
+    crv: 'P-256';
+    x: string;
+    y: string;
+  };
+  iv: string;
+  ct: string;
+}
+
+export interface TransportPublicKeyResponse {
+  v: 'ecdh-v1';
+  keyId: string;
+  algorithm: 'ECDH-P256-HKDF-SHA256-AES256GCM';
+  ttlSeconds: number;
+  publicKeyJwk: {
+    kty: 'EC';
+    crv: 'P-256';
+    x: string;
+    y: string;
+  };
+}
+
+interface TransportKeyPair {
+  privateKey: Buffer;
+  publicKeyJwk: TransportPublicKeyResponse['publicKeyJwk'];
 }
 
 function isBase64(value: string): boolean {
@@ -153,6 +233,8 @@ export function validateReadingEncryptionEnvironment<
 export class ReadingEncryption {
   private readonly keys: Map<string, Buffer>;
   private readonly activeKeyId: string | null;
+  private readonly transportKeyPairs = new Map<string, TransportKeyPair>();
+  private readonly seenTransportNonces = new Map<string, number>();
 
   constructor(keysValue?: string, activeKeyIdValue?: string, required = true) {
     const parsed = parseReadingEncryptionKeys(
@@ -264,6 +346,266 @@ export class ReadingEncryption {
     return payload;
   }
 
+  encryptTuviAnnualField(
+    payload: Record<string, unknown>,
+    userId: string,
+    forecastId: string,
+    field: TuviAnnualField,
+  ): { _enc: string } {
+    return this.encryptPayloadWithAAD(
+      payload,
+      ENVELOPE_VERSION,
+      buildTuviAnnualFieldAAD(userId, forecastId, field),
+    );
+  }
+
+  decryptTuviAnnualField(
+    data: unknown,
+    userId: string,
+    forecastId: string,
+    field: TuviAnnualField,
+  ): Record<string, unknown> {
+    if (getReadingEnvelopeVersion(data) !== ENVELOPE_VERSION) {
+      throw new Error('Unsupported encrypted TuVi annual field');
+    }
+    const payload = this.decryptPayloadWithAAD(data, () =>
+      buildTuviAnnualFieldAAD(userId, forecastId, field),
+    );
+    if (!isPlainObject(payload)) {
+      throw new Error('Invalid encrypted TuVi annual payload');
+    }
+    return payload;
+  }
+
+  encryptTuviDefaultProfile(
+    payload: Record<string, unknown>,
+    userId: string,
+  ): { _enc: string } {
+    return this.encryptPayloadWithAAD(
+      payload,
+      ENVELOPE_VERSION,
+      buildTuviDefaultProfileAAD(userId),
+    );
+  }
+
+  decryptTuviDefaultProfile(
+    data: unknown,
+    userId: string,
+  ): Record<string, unknown> {
+    if (getReadingEnvelopeVersion(data) !== ENVELOPE_VERSION) {
+      throw new Error('Unsupported encrypted TuVi default profile');
+    }
+    const payload = this.decryptPayloadWithAAD(data, () =>
+      buildTuviDefaultProfileAAD(userId),
+    );
+    if (!isPlainObject(payload)) {
+      throw new Error('Invalid encrypted TuVi default profile payload');
+    }
+    return payload;
+  }
+
+  computeTuviChartKeyBlindIndex(chartKey: string, keyId?: string): string {
+    const resolvedKeyId = keyId ?? this.activeKeyId;
+    if (!resolvedKeyId) {
+      throw new Error('Reading encryption is not configured');
+    }
+    const masterKey = this.keys.get(resolvedKeyId);
+    if (!masterKey) {
+      throw new Error('Blind index encryption key is unavailable');
+    }
+    const indexKey = Buffer.from(
+      hkdfSync(
+        'sha256',
+        masterKey,
+        Buffer.alloc(0),
+        Buffer.from('tuvi-annual-blind-index-v1', 'utf8'),
+        AES_KEY_BYTES,
+      ),
+    );
+    const mac = createHmac('sha256', indexKey)
+      .update(chartKey, 'utf8')
+      .digest('base64url');
+    return `${BLIND_INDEX_PREFIX}:${resolvedKeyId}:${mac}`;
+  }
+
+  computeAllTuviChartKeyBlindIndexes(chartKey: string): string[] {
+    const seen = new Set<string>();
+    const results: string[] = [];
+    if (this.activeKeyId && this.keys.has(this.activeKeyId)) {
+      const idx = this.computeTuviChartKeyBlindIndex(
+        chartKey,
+        this.activeKeyId,
+      );
+      seen.add(idx);
+      results.push(idx);
+    }
+    for (const keyId of this.keys.keys()) {
+      const idx = this.computeTuviChartKeyBlindIndex(chartKey, keyId);
+      if (!seen.has(idx)) {
+        seen.add(idx);
+        results.push(idx);
+      }
+    }
+    return results;
+  }
+
+  getTransportPublicKey(keyId?: string): TransportPublicKeyResponse {
+    const resolvedKeyId = keyId ?? this.activeKeyId;
+    if (!resolvedKeyId) {
+      throw new Error('Reading encryption is not configured');
+    }
+    const pair = this.getOrCreateTransportKeyPair(resolvedKeyId);
+    return {
+      v: TRANSPORT_ENVELOPE_VERSION,
+      keyId: resolvedKeyId,
+      algorithm: 'ECDH-P256-HKDF-SHA256-AES256GCM',
+      ttlSeconds: TRANSPORT_TTL_SECONDS,
+      publicKeyJwk: { ...pair.publicKeyJwk },
+    };
+  }
+
+  decryptTransportEnvelope(
+    envelope: unknown,
+    method: string,
+    normalizedPath: string,
+  ): Record<string, unknown> {
+    if (!isTransportEnvelopeV1(envelope)) {
+      throw new Error('Invalid transport envelope');
+    }
+    const pair = this.getOrCreateTransportKeyPair(envelope.keyId);
+    const xBuf = Buffer.from(envelope.epk.x, 'base64url');
+    const yBuf = Buffer.from(envelope.epk.y, 'base64url');
+    if (xBuf.length !== 32 || yBuf.length !== 32) {
+      throw new Error('Invalid ephemeral public key');
+    }
+    const iv = Buffer.from(envelope.iv, 'base64url');
+    const combined = Buffer.from(envelope.ct, 'base64url');
+    if (iv.length !== GCM_IV_BYTES || combined.length < GCM_TAG_BYTES) {
+      throw new Error('Invalid transport ciphertext');
+    }
+
+    const ecdh = createECDH('prime256v1');
+    ecdh.setPrivateKey(pair.privateKey);
+    const clientPub = Buffer.concat([Buffer.from([0x04]), xBuf, yBuf]);
+    const sharedSecret = ecdh.computeSecret(clientPub);
+
+    const contextString = JSON.stringify([
+      TRANSPORT_ENVELOPE_VERSION,
+      envelope.keyId,
+      method.toUpperCase(),
+      normalizedPath,
+    ]);
+    const contextBytes = Buffer.from(contextString, 'utf8');
+    const aesKey = Buffer.from(
+      hkdfSync(
+        'sha256',
+        sharedSecret,
+        TRANSPORT_SALT,
+        contextBytes,
+        AES_KEY_BYTES,
+      ),
+    );
+
+    const ciphertext = combined.subarray(0, -GCM_TAG_BYTES);
+    const tag = combined.subarray(-GCM_TAG_BYTES);
+    const decipher = createDecipheriv('aes-256-gcm', aesKey, iv);
+    decipher.setAAD(contextBytes);
+    decipher.setAuthTag(tag);
+    const plaintext = Buffer.concat([
+      decipher.update(ciphertext),
+      decipher.final(),
+    ]).toString('utf8');
+
+    const parsed = JSON.parse(plaintext) as unknown;
+    if (!isPlainObject(parsed)) {
+      throw new Error('Invalid decrypted transport payload');
+    }
+    const ts = parsed.ts;
+    const nonce = parsed.nonce;
+    const body = parsed.body;
+    const now = Date.now();
+    if (
+      typeof ts !== 'number' ||
+      !Number.isFinite(ts) ||
+      Math.abs(now - ts) > TRANSPORT_CLOCK_SKEW_MS
+    ) {
+      throw new Error('Expired transport envelope');
+    }
+    if (typeof nonce !== 'string' || nonce.length < 16 || nonce.length > 128) {
+      throw new Error('Invalid transport nonce');
+    }
+    if (!isPlainObject(body)) {
+      throw new Error('Invalid transport body');
+    }
+
+    this.recordTransportNonce(`${envelope.keyId}:${nonce}`, now);
+    return body;
+  }
+
+  private getOrCreateTransportKeyPair(keyId: string): TransportKeyPair {
+    const cached = this.transportKeyPairs.get(keyId);
+    if (cached) return cached;
+
+    const masterKey = this.keys.get(keyId);
+    if (!masterKey) {
+      throw new Error('Transport encryption key is unavailable');
+    }
+
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const candidate = Buffer.from(
+        hkdfSync(
+          'sha256',
+          masterKey,
+          Buffer.alloc(0),
+          Buffer.from(`tuvi-transport-ecdh-p256-v1:${attempt}`, 'utf8'),
+          AES_KEY_BYTES,
+        ),
+      );
+      try {
+        const ecdh = createECDH('prime256v1');
+        ecdh.setPrivateKey(candidate);
+        const uncompressed = ecdh.getPublicKey();
+        if (uncompressed.length === 65 && uncompressed[0] === 0x04) {
+          const pair: TransportKeyPair = {
+            privateKey: candidate,
+            publicKeyJwk: {
+              kty: 'EC',
+              crv: 'P-256',
+              x: uncompressed.subarray(1, 33).toString('base64url'),
+              y: uncompressed.subarray(33, 65).toString('base64url'),
+            },
+          };
+          this.transportKeyPairs.set(keyId, pair);
+          return pair;
+        }
+      } catch {
+        // Retry if scalar fell outside curve order [1, n-1].
+      }
+    }
+    throw new Error('Failed to derive transport ECDH key pair');
+  }
+
+  private recordTransportNonce(cacheKey: string, now: number): void {
+    const expiryCutoff = now - TRANSPORT_CLOCK_SKEW_MS;
+    for (const [existingKey, seenAt] of this.seenTransportNonces.entries()) {
+      if (seenAt < expiryCutoff) {
+        this.seenTransportNonces.delete(existingKey);
+      } else {
+        break;
+      }
+    }
+    if (this.seenTransportNonces.has(cacheKey)) {
+      throw new Error('Replay detected for transport envelope');
+    }
+    while (this.seenTransportNonces.size >= MAX_SEEN_NONCES) {
+      for (const oldestKey of this.seenTransportNonces.keys()) {
+        this.seenTransportNonces.delete(oldestKey);
+        break;
+      }
+    }
+    this.seenTransportNonces.set(cacheKey, now);
+  }
+
   private decryptPayloadWithAAD(
     data: unknown,
     getAAD: (version: ReadingEnvelopeVersion) => Buffer,
@@ -308,6 +650,27 @@ export class ReadingEncryption {
     ]).toString('utf8');
     return JSON.parse(plaintext) as unknown;
   }
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isTransportEnvelopeV1(value: unknown): value is TransportEnvelopeV1 {
+  if (!isPlainObject(value)) return false;
+  if (value.v !== TRANSPORT_ENVELOPE_VERSION) return false;
+  if (typeof value.keyId !== 'string' || !value.keyId) return false;
+  if (typeof value.iv !== 'string' || typeof value.ct !== 'string') {
+    return false;
+  }
+  const epk = value.epk;
+  if (!isPlainObject(epk)) return false;
+  return (
+    epk.kty === 'EC' &&
+    epk.crv === 'P-256' &&
+    typeof epk.x === 'string' &&
+    typeof epk.y === 'string'
+  );
 }
 
 function isReadingPayload(value: unknown): value is ReadingPayload {

@@ -1,38 +1,53 @@
 import {
-  Controller,
-  Get,
-  Put,
-  Patch,
-  Delete,
-  Body,
-  Param,
-  Query,
   BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
   ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { TuviAnnualService } from './tuvi-annual.service';
 import { SsoAuthGuard } from '../auth/auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { User } from '../users/user.entity';
 import {
+  LookupAnnualForecastDto,
   SaveAnnualAiDto,
   SaveDefaultProfileDto,
   UpsertAnnualForecastDto,
 } from './dto/tuvi-annual-write.dto';
+import { NoStoreCacheInterceptor } from '../security/no-store-cache.interceptor';
 
 @Controller('tuvi-annual')
-@UseGuards(SsoAuthGuard)
+@UseInterceptors(NoStoreCacheInterceptor)
+@UseGuards(SsoAuthGuard, ThrottlerGuard)
 export class TuviAnnualController {
   constructor(private readonly tuviAnnualService: TuviAnnualService) {}
 
+  @Get('transport-key')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  getTransportKey() {
+    return this.tuviAnnualService.getTransportPublicKey();
+  }
+
   @Get('default-profile')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async getDefaultProfile(@CurrentUser() user: User) {
     const profile = await this.tuviAnnualService.getDefaultProfile(user.id);
     return { profile };
   }
 
   @Put('default-profile')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async saveDefaultProfile(
     @CurrentUser() user: User,
     @Body() body: SaveDefaultProfileDto,
@@ -48,26 +63,23 @@ export class TuviAnnualController {
     return { profile };
   }
 
-  @Get('lookup')
+  @Post('lookup')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async lookup(
     @CurrentUser() user: User,
-    @Query('chartKey') chartKey?: string,
-    @Query('year') yearStr?: string,
+    @Body() body: LookupAnnualForecastDto,
   ) {
-    const cleanKey = String(chartKey || '').trim();
-    const year = Math.trunc(Number(yearStr));
-    if (!cleanKey || !Number.isInteger(year) || year < 1900 || year > 2150) {
-      throw new BadRequestException('Thiếu chartKey hoặc year hợp lệ');
-    }
     const forecast = await this.tuviAnnualService.lookupForecast(
       user.id,
-      cleanKey,
-      year,
+      body.chartKey,
+      body.targetYear,
     );
     return { forecast };
   }
 
   @Get()
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   async list(@CurrentUser() user: User, @Query('year') yearStr?: string) {
     const year =
       yearStr !== undefined ? Math.trunc(Number(yearStr)) : undefined;
@@ -82,6 +94,7 @@ export class TuviAnnualController {
   }
 
   @Put()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async upsert(
     @CurrentUser() user: User,
     @Body() body: UpsertAnnualForecastDto,
@@ -91,6 +104,7 @@ export class TuviAnnualController {
   }
 
   @Patch(':id/ai')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async saveAi(
     @CurrentUser() user: User,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -105,6 +119,7 @@ export class TuviAnnualController {
   }
 
   @Delete(':id')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async remove(
     @CurrentUser() user: User,
     @Param('id', new ParseUUIDPipe()) id: string,
