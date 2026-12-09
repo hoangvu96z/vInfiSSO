@@ -25,4 +25,20 @@ describe('CORS options', () => {
     expect(options.credentials).toBe(true);
     expect(options.exposedHeaders).toEqual(['X-Sso-Session-Token']);
   });
+
+  it('automatically appends huyenhocapp.com subdomains when production origins are configured', () => {
+    const options = getCorsOptions({
+      NODE_ENV: 'production',
+      ALLOWED_ORIGINS: 'https://vunph.id.vn',
+    });
+
+    expect(options.origin).toEqual(
+      expect.arrayContaining([
+        'https://vunph.id.vn',
+        'https://huyenhocapp.com',
+        'https://tuvi.huyenhocapp.com',
+        'https://note.huyenhocapp.com',
+      ]),
+    );
+  });
 });

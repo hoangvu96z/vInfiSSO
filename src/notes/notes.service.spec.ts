@@ -200,7 +200,7 @@ describe('NotesService', () => {
     expect(service).toBeDefined();
   });
 
-  it('uses the vunph.click NoteNow URL for invite links by default', async () => {
+  it('uses the note.huyenhocapp.com NoteNow URL for invite links by default', async () => {
     mockNotesRepo.findOne.mockResolvedValue({
       id: 'note-1',
       userId: 'owner-1',
@@ -224,7 +224,7 @@ describe('NotesService', () => {
     const token = mockInviteRepo.save.mock.calls[0]?.[0].token;
     const sentMail = mockMailService.sendMail.mock.calls[0]?.[0];
     expect(sentMail?.html).toContain(
-      `https://vunph.click/note/invite/${token}`,
+      `https://note.huyenhocapp.com/invite/${token}`,
     );
   });
 

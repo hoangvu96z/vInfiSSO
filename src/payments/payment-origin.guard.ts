@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
-import { normalizeWebOrigin } from '../sso/oauth-redirect.util';
+import {
+  HUYENHOC_PRODUCTION_ORIGINS,
+  normalizeWebOrigin,
+} from '../sso/oauth-redirect.util';
 
 export function isAllowedPaymentMutationOrigin(input: {
   origin: string | undefined;
@@ -63,12 +66,18 @@ export class PaymentOriginGuard implements CanActivate {
         .filter(Boolean),
     );
 
+    const allowedOrigins =
+      this.config.get<string>('NODE_ENV') === 'production' &&
+      configured.length > 0
+        ? Array.from(new Set([...configured, ...HUYENHOC_PRODUCTION_ORIGINS]))
+        : configured;
+
     if (
       !isAllowedPaymentMutationOrigin({
         origin: request.headers.origin,
         protocol: request.protocol,
         host: request.get('host'),
-        allowedOrigins: configured,
+        allowedOrigins,
       })
     ) {
       throw new ForbiddenException('Nguồn yêu cầu thanh toán không hợp lệ');

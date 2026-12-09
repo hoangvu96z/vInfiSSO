@@ -50,7 +50,19 @@ export function normalizeWebOrigin(
   }
 }
 
+export const HUYENHOC_PRODUCTION_ORIGINS = [
+  'https://huyenhocapp.com',
+  'https://www.huyenhocapp.com',
+  'https://kinhdich.huyenhocapp.com',
+  'https://tarot.huyenhocapp.com',
+  'https://tuvi.huyenhocapp.com',
+  'https://note.huyenhocapp.com',
+  'https://talk.huyenhocapp.com',
+  'https://spiritnow.huyenhocapp.com',
+] as const;
+
 const PRODUCTION_REDIRECT_ORIGINS = [
+  ...HUYENHOC_PRODUCTION_ORIGINS,
   'https://vunph.id.vn',
   'https://www.vunph.id.vn',
   'https://vunph.click',

@@ -44,6 +44,8 @@ function normalizeReferrer(ref = ''): string {
     if (host.includes('tiktok')) return 'TikTok';
     if (host.includes('instagram')) return 'Instagram';
     if (
+      host === 'huyenhocapp.com' ||
+      host.endsWith('.huyenhocapp.com') ||
       host === 'vunph.click' ||
       host.endsWith('.vunph.click') ||
       host === 'vunph.id.vn' ||

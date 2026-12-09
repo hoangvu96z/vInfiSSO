@@ -63,6 +63,15 @@ describe('AnalyticsService traffic log filters', () => {
       },
       {
         createdAt: new Date(),
+        ipAddress: '198.51.100.4',
+        device: 'Desktop',
+        browser: 'Chrome',
+        location: 'Hồ Chí Minh',
+        referrer: 'https://tuvi.huyenhocapp.com/',
+        app: 'tuvi',
+      },
+      {
+        createdAt: new Date(),
         ipAddress: '198.51.100.3',
         device: 'Desktop',
         browser: 'Chrome',

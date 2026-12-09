@@ -1356,11 +1356,13 @@ export class NotesService implements OnModuleInit {
     noteTitle: string,
     permission: 'view' | 'edit',
   ) {
-    const appUrl = this.configService.get<string>(
-      'APP_BASE_URL',
-      'https://vunph.click',
-    );
-    const acceptLink = `${appUrl}/note/invite/${token}`;
+    const noteAppUrl = this.configService.get<string>('NOTE_APP_URL');
+    const configuredAppBase = this.configService.get<string>('APP_BASE_URL');
+    const acceptLink = noteAppUrl
+      ? `${noteAppUrl.replace(/\/+$/, '')}/invite/${token}`
+      : configuredAppBase
+        ? `${configuredAppBase.replace(/\/+$/, '')}${configuredAppBase.includes('note.') ? '' : '/note'}/invite/${token}`
+        : `https://note.huyenhocapp.com/invite/${token}`;
     const permLabel = permission === 'edit' ? 'chỉnh sửa' : 'xem';
     const fromAddress = this.configService.get<string>(
       'SMTP_FROM',

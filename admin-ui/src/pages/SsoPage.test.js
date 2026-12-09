@@ -10,7 +10,7 @@ import fs from 'node:fs';
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const repoRoot = resolve(projectRoot, '..');
 
-test('authenticated dashboard destinations and contact link use exact vunph.id.vn routes', async () => {
+test('authenticated dashboard destinations and contact link use exact huyenhocapp.com subdomain routes', async () => {
   const vite = await createServer({
     root: projectRoot,
     configFile: resolve(projectRoot, 'vite.config.js'),
@@ -30,28 +30,28 @@ test('authenticated dashboard destinations and contact link use exact vunph.id.v
       '/src/config/destinations.js',
     );
 
-    // 1. Verify app destinations mapping matches the user-approved topology
+    // 1. Verify app destinations mapping matches the huyenhocapp.com subdomain topology
     assert.deepEqual(APP_DESTINATIONS, {
-      iching: 'https://vunph.id.vn/kinhdich/',
-      tarot: 'https://vunph.id.vn/tarot/',
-      tuvi: 'https://vunph.id.vn/tuvi/',
-      talk: 'https://vunph.id.vn/talk/',
-      note: 'https://vunph.id.vn/note/',
+      iching: 'https://kinhdich.huyenhocapp.com/',
+      tarot: 'https://tarot.huyenhocapp.com/',
+      tuvi: 'https://tuvi.huyenhocapp.com/',
+      talk: 'https://talk.huyenhocapp.com/',
+      note: 'https://note.huyenhocapp.com/',
     });
 
-    assert.equal(SUPPORT_CONTACT_URL, 'https://vunph.id.vn/talk/');
+    assert.equal(SUPPORT_CONTACT_URL, 'https://talk.huyenhocapp.com/');
 
     for (const [key, url] of Object.entries(APP_DESTINATIONS)) {
       const parsed = new URL(url);
-      assert.equal(
-        parsed.origin,
-        'https://vunph.id.vn',
-        `App destination ${key} must point to https://vunph.id.vn`,
+      assert.match(
+        parsed.hostname,
+        /\.huyenhocapp\.com$/,
+        `App destination ${key} must point to a *.huyenhocapp.com subdomain`,
       );
       assert.doesNotMatch(
         url,
-        /vunph\.click/,
-        `App destination ${key} must not point to vunph.click`,
+        /vunph\.(click|id\.vn)/,
+        `App destination ${key} must not point to legacy vunph.* domains`,
       );
     }
 
@@ -73,28 +73,28 @@ test('authenticated dashboard destinations and contact link use exact vunph.id.v
     assert.match(htmlAuthenticated, /Đến TuViNow/);
     assert.match(htmlAuthenticated, /Đến TalkWithMe \(Liên hệ\)/);
     assert.match(htmlAuthenticated, /Đến NoteNow \(Ghi chú\)/);
-    assert.match(htmlAuthenticated, /href="https:\/\/vunph\.id\.vn\/talk\/"/);
+    assert.match(htmlAuthenticated, /href="https:\/\/talk\.huyenhocapp\.com\/"/);
     assert.doesNotMatch(htmlAuthenticated, /href="https:\/\/vunph\.click\/talk\/"/);
-    assert.doesNotMatch(htmlAuthenticated, /vunph\.click\/(kinhdich|tarot|tuvi|note)/);
+    assert.doesNotMatch(htmlAuthenticated, /vunph\.(click|id\.vn)\/(kinhdich|tarot|tuvi|note)/);
 
     // Verify SSO identity and copyright remain on vunph.click
     assert.match(htmlAuthenticated, /© 2026 vunph\.click/);
     assert.match(htmlAuthenticated, /Hồ Sơ Của Tôi/);
 
-    // 3. Verify unauthenticated login/register page renders contact link pointing to vunph.id.vn
+    // 3. Verify unauthenticated login/register page renders contact link pointing to talk.huyenhocapp.com
     const htmlUnauthenticated = renderToStaticMarkup(
       React.createElement(SsoPage, { user: null }),
     );
 
-    assert.match(htmlUnauthenticated, /href="https:\/\/vunph\.id\.vn\/talk\/"/);
+    assert.match(htmlUnauthenticated, /href="https:\/\/talk\.huyenhocapp\.com\/"/);
     assert.doesNotMatch(htmlUnauthenticated, /href="https:\/\/vunph\.click\/talk\/"/);
     assert.match(htmlUnauthenticated, /href="\/sso\/oauth\/google/);
     assert.match(htmlUnauthenticated, /href="\/sso\/oauth\/facebook/);
 
-    // 4. Verify standalone register page HTML contact link points to vunph.id.vn
+    // 4. Verify standalone register page HTML contact link points to talk.huyenhocapp.com
     const registerHtmlPath = resolve(repoRoot, 'src/sso/register-page.html');
     const registerHtml = fs.readFileSync(registerHtmlPath, 'utf8');
-    assert.match(registerHtml, /href="https:\/\/vunph\.id\.vn\/talk\/"/);
+    assert.match(registerHtml, /href="https:\/\/talk\.huyenhocapp\.com\/"/);
     assert.doesNotMatch(registerHtml, /href="https:\/\/vunph\.click\/talk\/"/);
   } finally {
     if (originalWindow === undefined) delete globalThis.window;

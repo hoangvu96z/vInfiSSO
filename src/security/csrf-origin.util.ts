@@ -1,4 +1,7 @@
-import { normalizeWebOrigin } from '../sso/oauth-redirect.util';
+import {
+  HUYENHOC_PRODUCTION_ORIGINS,
+  normalizeWebOrigin,
+} from '../sso/oauth-redirect.util';
 import { SSO_SESSION_COOKIE_NAME } from '../sso/session-cookie.util';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -79,6 +82,14 @@ export function getCsrfAllowedOrigins(
       .map((origin) => normalizeWebOrigin(origin))
       .filter((origin): origin is string => origin !== null),
   );
+  if (
+    configuration.NODE_ENV === 'production' &&
+    values.some((origin) => Boolean(origin))
+  ) {
+    for (const origin of HUYENHOC_PRODUCTION_ORIGINS) {
+      allowed.add(origin);
+    }
+  }
   const ssoOrigin = configuredSsoOrigin(configuration);
   if (ssoOrigin) allowed.add(ssoOrigin);
   return allowed;

@@ -55,15 +55,27 @@ describe('OAuth redirect allowlist', () => {
     ).toBe('http://localhost:5173');
   });
 
-  it('keeps the id.vn app origins in the production callback allowlist', () => {
+  it('keeps the huyenhocapp.com subdomains and id.vn origins in the production callback allowlist', () => {
     const production = getOAuthRedirectOrigins({ isProduction: true });
 
     expect(production).toEqual(
       expect.arrayContaining([
+        'https://huyenhocapp.com',
+        'https://www.huyenhocapp.com',
+        'https://kinhdich.huyenhocapp.com',
+        'https://tarot.huyenhocapp.com',
+        'https://tuvi.huyenhocapp.com',
+        'https://note.huyenhocapp.com',
+        'https://talk.huyenhocapp.com',
+        'https://spiritnow.huyenhocapp.com',
         'https://vunph.id.vn',
         'https://www.vunph.id.vn',
       ]),
     );
+    expect(
+      resolveAllowedRedirectUrl('https://kinhdich.huyenhocapp.com/', production)
+        ?.origin,
+    ).toBe('https://kinhdich.huyenhocapp.com');
     expect(
       resolveAllowedRedirectUrl('https://vunph.id.vn/kinhdich/', production)
         ?.origin,
