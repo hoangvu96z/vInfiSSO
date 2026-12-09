@@ -25,7 +25,9 @@ export function getCorsOptions(
 
   const allowedOrigins =
     configuredOrigins.length > 0 && environment.NODE_ENV === 'production'
-      ? Array.from(new Set([...configuredOrigins, ...HUYENHOC_PRODUCTION_ORIGINS]))
+      ? Array.from(
+          new Set([...configuredOrigins, ...HUYENHOC_PRODUCTION_ORIGINS]),
+        )
       : configuredOrigins;
 
   return {
