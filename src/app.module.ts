@@ -42,6 +42,8 @@ import { TuviAnnualForecast } from './tuvi-annual/tuvi-annual-forecast.entity';
 import { TuviAnnualModule } from './tuvi-annual/tuvi-annual.module';
 import { BlogPost } from './blog/blog-post.entity';
 import { BlogModule } from './blog/blog.module';
+import { McpToken } from './mcp/mcp-token.entity';
+import { McpModule } from './mcp/mcp.module';
 import { TuviAnnualController } from './tuvi-annual/tuvi-annual.controller';
 import { ReadingsController } from './readings/readings.controller';
 import { TransportDecryptMiddleware } from './security/transport-decrypt.middleware';
@@ -88,6 +90,7 @@ import { TransportDecryptMiddleware } from './security/transport-decrypt.middlew
           StreakState,
           TuviAnnualForecast,
           BlogPost,
+          McpToken,
         ],
         // Production schema changes must be applied through explicit migrations.
         synchronize: false,
@@ -113,6 +116,7 @@ import { TransportDecryptMiddleware } from './security/transport-decrypt.middlew
     SystemStatusModule,
     TuviAnnualModule,
     BlogModule,
+    McpModule,
   ],
   controllers: [AppController],
   providers: [AppService],

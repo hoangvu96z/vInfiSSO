@@ -10,5 +10,6 @@ import { MeOverviewController } from './me-overview.controller';
   imports: [TypeOrmModule.forFeature([StreakState]), SsoModule],
   controllers: [StreakController, MeOverviewController],
   providers: [StreakService],
+  exports: [StreakService],
 })
 export class StreakModule {}

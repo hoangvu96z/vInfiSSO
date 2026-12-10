@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1156.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.4",
     "@nestjs/core": "^11.0.1",
@@ -46,6 +47,7 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "helmet": "^8.3.0",
+    "lunar-javascript": "^1.7.9",
     "multer": "^2.2.0",
     "nodemailer": "10.0.9",
     "passport": "^0.7.0",
@@ -57,7 +59,8 @@
     "rxjs": "^7.8.1",
     "sanitize-html": "2.18.1",
     "sharp": "^0.35.5",
-    "typeorm": "^1.1.0"
+    "typeorm": "^1.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@babel/plugin-transform-export-namespace-from": "^7.29.7",

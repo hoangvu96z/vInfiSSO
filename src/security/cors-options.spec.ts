@@ -23,7 +23,13 @@ describe('CORS options', () => {
     ]);
     expect(options.origin).not.toContain('*');
     expect(options.credentials).toBe(true);
-    expect(options.exposedHeaders).toEqual(['X-Sso-Session-Token']);
+    expect(options.exposedHeaders).toEqual([
+      'X-Sso-Session-Token',
+      'Mcp-Session-Id',
+    ]);
+    expect(options.allowedHeaders).toEqual(
+      expect.arrayContaining(['Mcp-Session-Id', 'MCP-Protocol-Version']),
+    );
   });
 
   it('automatically appends huyenhocapp.com subdomains when production origins are configured', () => {

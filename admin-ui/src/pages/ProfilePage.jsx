@@ -21,6 +21,7 @@ import {
   LogoutOutlined,
   CrownOutlined,
 } from '@ant-design/icons';
+import McpTokensSection from '../components/McpTokensSection.jsx';
 
 const { Title, Text } = Typography;
 
@@ -278,6 +279,8 @@ export default function ProfilePage({ user: initialUser, onLogout, onUserUpdated
               },
             ]}
           />
+
+          <McpTokensSection />
 
           {/* ─── Navigation ─── */}
           <Space direction="vertical" style={{ width: '100%' }}>

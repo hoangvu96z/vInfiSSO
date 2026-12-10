@@ -12,6 +12,14 @@
       {
         "include": "**/*.svg",
         "watchAssets": true
+      },
+      {
+        "include": "mcp/engines/**/*.cjs",
+        "watchAssets": true
+      },
+      {
+        "include": "mcp/engines/**/*.json",
+        "watchAssets": true
       }
     ]
   }

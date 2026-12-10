@@ -39,7 +39,9 @@ export function getCorsOptions(
       'Authorization',
       'Cookie',
       'x-guest-token',
+      'Mcp-Session-Id',
+      'MCP-Protocol-Version',
     ],
-    exposedHeaders: [SSO_SESSION_ROTATION_HEADER],
+    exposedHeaders: [SSO_SESSION_ROTATION_HEADER, 'Mcp-Session-Id'],
   };
 }
